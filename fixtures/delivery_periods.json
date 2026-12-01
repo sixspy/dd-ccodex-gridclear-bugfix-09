@@ -1,0 +1,26 @@
+[
+  {
+    "trade_date": "2026-11-30",
+    "period_code": "P-0830",
+    "hour_start": "08:30",
+    "hour_end": "09:00",
+    "demand_mwh": 420.5,
+    "gate_state": "open"
+  },
+  {
+    "trade_date": "2026-11-30",
+    "period_code": "P-0930",
+    "hour_start": "09:30",
+    "hour_end": "10:00",
+    "demand_mwh": 385.0,
+    "gate_state": "open"
+  },
+  {
+    "trade_date": "2026-11-30",
+    "period_code": "P-1400",
+    "hour_start": "14:00",
+    "hour_end": "14:30",
+    "demand_mwh": 510.0,
+    "gate_state": "open"
+  }
+]

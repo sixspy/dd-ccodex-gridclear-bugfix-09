@@ -1,0 +1,38 @@
+[
+  {
+    "unit_code": "U-TH-01",
+    "unit_name": "东城热力#1",
+    "owner_key": "GEN-EAST",
+    "fuel_type": "燃煤",
+    "rated_mw": 300,
+    "min_output_mw": 120,
+    "grid_node": "N-EAST-220"
+  },
+  {
+    "unit_code": "U-TH-02",
+    "unit_name": "东城热力#2",
+    "owner_key": "GEN-EAST",
+    "fuel_type": "燃煤",
+    "rated_mw": 300,
+    "min_output_mw": 120,
+    "grid_node": "N-EAST-220"
+  },
+  {
+    "unit_code": "U-WD-03",
+    "unit_name": "沿江风电#3",
+    "owner_key": "GEN-WIND",
+    "fuel_type": "风电",
+    "rated_mw": 150,
+    "min_output_mw": 0,
+    "grid_node": "N-WIND-110"
+  },
+  {
+    "unit_code": "U-GAS-04",
+    "unit_name": "河西燃气#4",
+    "owner_key": "GEN-EAST",
+    "fuel_type": "燃气",
+    "rated_mw": 180,
+    "min_output_mw": 60,
+    "grid_node": "N-WEST-110"
+  }
+]

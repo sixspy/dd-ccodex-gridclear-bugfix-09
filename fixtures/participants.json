@@ -1,0 +1,20 @@
+[
+  {
+    "participant_key": "GEN-EAST",
+    "participant_name": "东部发电集团",
+    "category": "发电",
+    "status": "在册"
+  },
+  {
+    "participant_key": "GEN-WIND",
+    "participant_name": "沿江风电联营",
+    "category": "发电",
+    "status": "在册"
+  },
+  {
+    "participant_key": "LOAD-CITY",
+    "participant_name": "中心城市配售",
+    "category": "购电",
+    "status": "在册"
+  }
+]

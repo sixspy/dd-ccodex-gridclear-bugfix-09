@@ -1,0 +1,9 @@
+[
+  {"trade_date": "2026-11-30", "period_code": "P-0830", "unit_code": "U-TH-01", "segment_no": 1, "price_yuan_mwh": 285, "quantity_mwh": 80},
+  {"trade_date": "2026-11-30", "period_code": "P-0830", "unit_code": "U-TH-01", "segment_no": 2, "price_yuan_mwh": 310, "quantity_mwh": 70},
+  {"trade_date": "2026-11-30", "period_code": "P-0830", "unit_code": "U-TH-02", "segment_no": 1, "price_yuan_mwh": 292, "quantity_mwh": 90},
+  {"trade_date": "2026-11-30", "period_code": "P-0830", "unit_code": "U-WD-03", "segment_no": 1, "price_yuan_mwh": 240, "quantity_mwh": 60},
+  {"trade_date": "2026-11-30", "period_code": "P-0830", "unit_code": "U-GAS-04", "segment_no": 1, "price_yuan_mwh": 320, "quantity_mwh": 50},
+  {"trade_date": "2026-11-30", "period_code": "P-0930", "unit_code": "U-TH-01", "segment_no": 1, "price_yuan_mwh": 278, "quantity_mwh": 75},
+  {"trade_date": "2026-11-30", "period_code": "P-1400", "unit_code": "U-WD-03", "segment_no": 1, "price_yuan_mwh": 255, "quantity_mwh": 40}
+]
