@@ -206,7 +206,77 @@ CREATE TABLE IF NOT EXISTS row_locks(
   acquired_at TEXT NOT NULL,
   ttl_seconds INTEGER NOT NULL DEFAULT 300
 );
+
+-- gridclear-bugfix-09：结算作废侧账（另册）。作废键以 settlement:<entry_id> 为规范键，
+-- 一旦在册，审计补记写口必须在同一事务内拒绝引用该键。
+CREATE TABLE IF NOT EXISTS settlement_voids(
+  settlement_key TEXT PRIMARY KEY,
+  entry_id INTEGER,
+  period_id INTEGER,
+  unit_code TEXT,
+  void_reason TEXT NOT NULL,
+  voided_by TEXT NOT NULL,
+  voided_at TEXT NOT NULL
+);
+
+-- gridclear-bugfix-09：审计补记正式区。任何一行都不得引用 settlement_voids 在册的作废键；
+-- 读侧 LEFT JOIN 作废侧账做 voided_blocked 判定，防止旧脏数据在操作审计页“假通”。
+CREATE TABLE IF NOT EXISTS audit_supplements(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  supplement_key TEXT UNIQUE NOT NULL,
+  settlement_key TEXT NOT NULL,
+  entry_id INTEGER,
+  period_id INTEGER,
+  note TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'formal',
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_supplements_key
+  ON audit_supplements(settlement_key);
+
+-- gridclear-bugfix-09：「作废补记卡位」。补记事务以 BEGIN IMMEDIATE 持有写锁并
+-- 原子插卡/释卡，把“作废态核验 + 补记落行”压成同一临界区，并发双抢不得双成。
+CREATE TABLE IF NOT EXISTS supplement_cards(
+  card_key TEXT PRIMARY KEY,
+  settlement_key TEXT NOT NULL,
+  holder TEXT NOT NULL,
+  claim_token TEXT NOT NULL,
+  claimed_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_supplement_cards_key
+  ON supplement_cards(settlement_key);
 """
+
+# gridclear-bugfix-09 键约定
+SETTLEMENT_KEY_PREFIX = "settlement:"
+VOID_SUPPLEMENT_CARD_PREFIX = "作废补记卡位:"
+SUPPLEMENT_ACTION = "审计补记"
+SETTLEMENT_VOID_ACTION = "结算作废"
+
+
+def settlement_key_for_entry(entry_id: int) -> str:
+    """结算流水行的规范审计键：settlement:<settlement_entries.id>。"""
+    return f"{SETTLEMENT_KEY_PREFIX}{int(entry_id)}"
+
+
+def parse_settlement_key(key: str | None) -> int | None:
+    """解析 settlement:<id> 形式的结算键，返回 entry_id；非法返回 None。"""
+    if not key or not isinstance(key, str):
+        return None
+    text = key.strip()
+    if text.startswith(SETTLEMENT_KEY_PREFIX):
+        text = text[len(SETTLEMENT_KEY_PREFIX):]
+    if not text.isdigit():
+        return None
+    return int(text)
+
+
+def void_card_key(settlement_key: str) -> str:
+    """作废补记卡位的完整卡位键。"""
+    return f"{VOID_SUPPLEMENT_CARD_PREFIX}{settlement_key}"
 
 
 def write_audit(

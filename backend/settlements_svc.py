@@ -1,4 +1,4 @@
-"""结算流水：正式须已封存快照；支持草案与升正。"""
+"""结算流水：正式须已封存快照；支持草案与升正；gridclear-bugfix-09 支持结算作废侧账。"""
 from __future__ import annotations
 
 import json
@@ -7,7 +7,16 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from auth import AuthHeader, require_dispatcher
-from db import connect, now_iso, sealed_snapshot_for_period, write_audit
+from db import (
+    SETTLEMENT_KEY_PREFIX,
+    SETTLEMENT_VOID_ACTION,
+    connect,
+    now_iso,
+    parse_settlement_key,
+    settlement_key_for_entry,
+    sealed_snapshot_for_period,
+    write_audit,
+)
 
 router = APIRouter(tags=["settlements"])
 
@@ -27,6 +36,16 @@ class PromoteIn(BaseModel):
     period_id: int
 
 
+class VoidSettlementIn(BaseModel):
+    entry_id: int | None = None
+    settlement_key: str | None = None
+    reason: str = "结算作废"
+
+
+class VoidReasonIn(BaseModel):
+    reason: str = "结算作废"
+
+
 def _amount(energy: float, price: float) -> float:
     return round(energy * price, 2)
 
@@ -38,11 +57,35 @@ def ledger(authorization: AuthHeader):
     require_user(authorization)
     with connect() as conn:
         rows = conn.execute(
-            """SELECT se.*, dp.period_code, md.trade_date
+            """SELECT se.*, dp.period_code, md.trade_date,
+                      CASE WHEN v.settlement_key IS NOT NULL THEN 1 ELSE 0 END AS voided,
+                      v.void_reason, v.voided_by, v.voided_at
                FROM settlement_entries se
                JOIN delivery_periods dp ON dp.id=se.period_id
                JOIN market_days md ON md.id=dp.market_day_id
-               ORDER BY se.id DESC LIMIT 200"""
+               LEFT JOIN settlement_voids v
+                      ON v.settlement_key = ? || se.id
+               ORDER BY se.id DESC LIMIT 200""",
+            (SETTLEMENT_KEY_PREFIX,),
+        ).fetchall()
+    return {"items": [dict(r) for r in rows]}
+
+
+@router.get("/api/settlements/voids")
+def list_voids(authorization: AuthHeader):
+    """作废侧账另册检索：gridclear-bugfix-09。"""
+    from auth import require_user
+
+    require_user(authorization)
+    with connect() as conn:
+        rows = conn.execute(
+            """SELECT v.settlement_key, v.entry_id, v.period_id, v.unit_code,
+                      v.void_reason, v.voided_by, v.voided_at,
+                      dp.period_code, md.trade_date
+               FROM settlement_voids v
+               LEFT JOIN delivery_periods dp ON dp.id=v.period_id
+               LEFT JOIN market_days md ON md.id=dp.market_day_id
+               ORDER BY v.voided_at DESC, v.entry_id DESC"""
         ).fetchall()
     return {"items": [dict(r) for r in rows]}
 
@@ -174,3 +217,94 @@ def post_formal(body: FormalPostIn, authorization: AuthHeader):
         "formal_mwh_after": after["e"],
         "snapshot_id": sealed["id"],
     }
+
+
+# ---------------------------------------------------------------------------
+# gridclear-bugfix-09：结算作废（侧账另册）
+#
+# 作废事实写入独立的 settlement_voids 侧账，并同事务留「结算作废」审计痕。
+# 审计补记写口（audit_svc.create_supplement）在同一类 BEGIN IMMEDIATE 事务里
+# 核验该侧账：在册即整笔失败回滚，正式补记无新行 —— 作废态与补记键同事务拒绝。
+# ---------------------------------------------------------------------------
+def void_entry(entry_id: int, reason: str, user: str) -> dict:
+    reason = (reason or "结算作废").strip() or "结算作废"
+    with connect() as conn:
+        # 立即取写锁，与补记事务的卡位临界区串行化
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            """SELECT id, period_id, unit_code, entry_kind
+               FROM settlement_entries WHERE id=?""",
+            (entry_id,),
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, f"结算流水不存在: {settlement_key_for_entry(entry_id)}")
+        key = settlement_key_for_entry(row["id"])
+        if row["entry_kind"] != "formal":
+            raise HTTPException(
+                409,
+                f"仅正式结算可作废，当前条目性质为 {row['entry_kind']}",
+            )
+        dup = conn.execute(
+            "SELECT settlement_key FROM settlement_voids WHERE settlement_key=?",
+            (key,),
+        ).fetchone()
+        if dup:
+            raise HTTPException(409, f"结算 {key} 已作废，不可重复作废")
+
+        voided_at = now_iso()
+        conn.execute(
+            """INSERT INTO settlement_voids(settlement_key,entry_id,period_id,unit_code,
+                   void_reason,voided_by,voided_at)
+               VALUES (?,?,?,?,?,?,?)""",
+            (
+                key,
+                row["id"],
+                row["period_id"],
+                row["unit_code"],
+                reason,
+                user,
+                voided_at,
+            ),
+        )
+        write_audit(
+            conn,
+            user,
+            SETTLEMENT_VOID_ACTION,
+            key,
+            {"entry_id": row["id"], "period_id": row["period_id"], "reason": reason},
+        )
+        conn.commit()
+
+    return {
+        "settlement_key": key,
+        "entry_id": row["id"],
+        "period_id": row["period_id"],
+        "voided": True,
+        "void_reason": reason,
+        "voided_by": user,
+        "voided_at": voided_at,
+    }
+
+
+@router.post("/api/settlements/void")
+def void_settlement(body: VoidSettlementIn, authorization: AuthHeader):
+    """按 entry_id 或 settlement_key 作废正式结算（主入口）。"""
+    user = require_dispatcher(authorization)
+    entry_id = body.entry_id
+    if entry_id is None and body.settlement_key:
+        entry_id = parse_settlement_key(body.settlement_key)
+    if entry_id is None:
+        raise HTTPException(400, "须提供 entry_id 或合法 settlement_key（settlement:<id>）")
+    return void_entry(int(entry_id), body.reason or "结算作废", user)
+
+
+@router.post("/api/settlements/{entry_id}/void")
+def void_settlement_by_path(
+    entry_id: int,
+    authorization: AuthHeader,
+    body: VoidReasonIn | None = None,
+):
+    """路径式作废入口，与 /api/settlements/void 等价。"""
+    user = require_dispatcher(authorization)
+    reason = body.reason if body and body.reason else "结算作废"
+    return void_entry(entry_id, reason, user)

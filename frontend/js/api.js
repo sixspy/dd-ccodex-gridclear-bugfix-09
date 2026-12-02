@@ -45,6 +45,18 @@ export function createApi(tokenRef) {
     ledger: () => request("/api/settlements/ledger"),
     postFormal: (periodId) =>
       request("/api/settlements/post_formal", { method: "POST", body: { period_id: periodId } }),
+    voidSettlement: (payload) =>
+      request("/api/settlements/void", { method: "POST", body: payload }),
+    voidSettlements: () => request("/api/settlements/voids"),
+    supplements: (settlementKey, includeVoided = true) => {
+      const q = new URLSearchParams();
+      if (settlementKey) q.set("settlement_key", settlementKey);
+      q.set("include_voided", includeVoided ? "true" : "false");
+      const qs = q.toString();
+      return request("/api/audit/supplements" + (qs ? "?" + qs : ""));
+    },
+    addSupplement: (payload) =>
+      request("/api/audit/supplements", { method: "POST", body: payload }),
     congestion: () => request("/api/congestion/status"),
     lockCongestion: (pid, remark) =>
       request(`/api/congestion/${pid}/lock`, { method: "POST", body: { remark } }),

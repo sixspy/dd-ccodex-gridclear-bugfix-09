@@ -1,4 +1,4 @@
-name: gridclear
+name: gridclear-bugfix-09
 
 services:
   app:
@@ -13,7 +13,7 @@ services:
           "CMD",
           "python",
           "-c",
-          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:12534/api/health')",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')",
         ]
       interval: 5s
       timeout: 5s

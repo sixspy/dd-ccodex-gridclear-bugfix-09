@@ -40,6 +40,9 @@ TABLES = [
     "audit_logs",
     "change_history",
     "row_locks",
+    "settlement_voids",
+    "audit_supplements",
+    "supplement_cards",
 ]
 
 STUB_MODULES = ["scada_meter_bridge", "cim_topology_bridge"]

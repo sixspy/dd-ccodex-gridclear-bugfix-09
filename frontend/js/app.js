@@ -101,6 +101,8 @@ createApp({
     const units = ref([]);
     const participantRows = ref([]);
     const auditRows = ref([]);
+    const supplementRows = ref([]);
+    const supplementForm = ref({ settlement_key: "", entry_id: null, note: "" });
     const stubErr = ref("");
     const bidForm = ref({
       unit_code: "U-GAS-04",
@@ -170,6 +172,9 @@ createApp({
         .reduce((s, r) => s + Number(r.energy_mwh), 0)
         .toFixed(2)
     );
+    const voidCount = computed(
+      () => filteredLedger.value.filter((r) => r.voided).length
+    );
 
     function flashOk(msg) {
       actionOk.value = msg;
@@ -223,6 +228,7 @@ createApp({
         loadUnits(),
         loadParticipants(),
         loadAudits(),
+        loadSupplements(),
         loadRuns(),
       ]);
     }
@@ -258,6 +264,40 @@ createApp({
     }
     async function loadAudits() {
       auditRows.value = (await api.audits()).items;
+    }
+    async function loadSupplements() {
+      // 拉全量（含作废键行），由模板按 display_state 渲染“作废键·禁挂失效”
+      supplementRows.value = (await api.supplements("", true)).items;
+    }
+    async function doAddSupplement() {
+      try {
+        const form = supplementForm.value;
+        const payload = form.entry_id
+          ? { entry_id: Number(form.entry_id), note: form.note }
+          : { settlement_key: form.settlement_key.trim(), note: form.note };
+        if (!payload.note || !payload.note.trim()) {
+          throw new Error("补记说明不能为空");
+        }
+        await api.addSupplement(payload);
+        flashOk("审计补记已落正式区");
+        supplementForm.value = { settlement_key: "", entry_id: null, note: "" };
+        await loadSupplements();
+        await loadAudits();
+      } catch (e) {
+        flashErr(e);
+      }
+    }
+    async function doVoidSettlement(row) {
+      try {
+        await api.voidSettlement({
+          entry_id: row.id,
+          reason: "结算流水页作废：作废键禁再挂审计补记",
+        });
+        flashOk(`结算 ${row.id} 已作废入侧账，原键禁止再挂补记`);
+        await refreshAll();
+      } catch (e) {
+        flashErr(e);
+      }
     }
 
     async function doCloseGate() {
@@ -399,6 +439,7 @@ createApp({
       formalCount,
       draftCount,
       totalEnergy,
+      voidCount,
       congestionRows,
       imbalanceRows,
       imbForm,
@@ -406,6 +447,8 @@ createApp({
       units,
       participantRows,
       auditRows,
+      supplementRows,
+      supplementForm,
       stubErr,
       canDispatch,
       canTrade,
@@ -419,6 +462,9 @@ createApp({
       doSealLatest,
       doPostFormal,
       doPromote,
+      loadSupplements,
+      doAddSupplement,
+      doVoidSettlement,
       submitBid,
       barWidth,
       lockRow,
